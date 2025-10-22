@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>TipSplit prototype</title></head>
+<body>
+<h1>TipSplit</h1>
+<div>
+  <button onclick="seed()">Seed Demo Data</button>
+  <input id="d" value="10/22/25"><button onclick="byDate()">By Date</button>
+  <pre id="out"></pre>
+</div>
+<script>
+async function seed(){
+  await fetch('/api/admin/employee?first=Sam&last=Harris',{method:'POST'});
+  await fetch('/api/admin/employee?first=Alex&last=Yu',{method:'POST'});
+  await fetch('/api/admin/punch?employeeId=1&at=10/22/25%2009:00&type=IN',{method:'POST'});
+  await fetch('/api/admin/punch?employeeId=2&at=10/22/25%2009:05&type=IN',{method:'POST'});
+  await fetch('/api/admin/tip?at=10/22/25%2010:00&cents=2540',{method:'POST'});
+  await fetch('/api/admin/punch?employeeId=1&at=10/22/25%2017:00&type=OUT',{method:'POST'});
+  await fetch('/api/admin/punch?employeeId=2&at=10/22/25%2017:10&type=OUT',{method:'POST'});
+}
+async function byDate(){
+  const r=await fetch('/api/by-date?date='+encodeURIComponent(document.getElementById('d').value));
+  out.textContent=JSON.stringify(await r.json(),null,2);
+}
+</script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 package com.example.tips.tipsplit.core.model;
+
 import java.util.concurrent.atomic.AtomicLong;
 
 public class Employee {
