@@ -1,30 +1,17 @@
 package com.example.tips.tipsplit.core;
 
-import java.time.LocalDate;
-import java.time.LocalDateTime;
+import com.example.tips.tipsplit.core.model.*;
+import org.springframework.stereotype.Component;
+
+import java.time.*;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
-import org.springframework.stereotype.Component;
-
-import com.example.tips.tipsplit.core.model.Allocation;
-import com.example.tips.tipsplit.core.model.Employee;
-import com.example.tips.tipsplit.core.model.Role;
-import com.example.tips.tipsplit.core.model.ShiftEvent;
-import com.example.tips.tipsplit.core.model.ShiftEventType;
-import com.example.tips.tipsplit.core.model.TipEvent;
-
 @Component
 public class TipSystem {
+
     private final Map<Long, Employee> employees = new LinkedHashMap<>();
     private final List<ShiftEvent> shifts = new ArrayList<>();
     private final List<TipEvent> tips = new ArrayList<>();
@@ -40,7 +27,9 @@ public class TipSystem {
 
     public void setRole(long id, Role role) {
         var e = employees.get(id);
-        if (e != null) e.role = role;
+        if (e != null) {
+            e.role = role;
+        }
     }
 
     public void addShift(long empId, LocalDateTime at, ShiftEventType type) {
@@ -80,8 +69,9 @@ public class TipSystem {
     private Set<Long> clockedInAt(LocalDateTime t) {
         Map<Long, Integer> bal = new HashMap<>();
         for (ShiftEvent s : shifts) {
-            if (!s.at.isAfter(t))
+            if (!s.at.isAfter(t)) {
                 bal.merge(s.employeeId, s.type == ShiftEventType.IN ? 1 : -1, Integer::sum);
+            }
         }
         return bal.entrySet().stream()
                 .filter(e -> e.getValue() != null && e.getValue() > 0)
@@ -101,10 +91,71 @@ public class TipSystem {
         List<Map<String, Object>> people = new ArrayList<>();
         for (var e : byEmp.entrySet()) {
             var emp = employees.get(e.getKey());
-            if (emp == null) continue;
+            if (emp == null) {
+                continue;
+            }
             people.add(Map.of("id", emp.id, "name", emp.fullName(), "role", emp.role.name(), "cents", e.getValue()));
         }
 
         return Map.of("dayKey", d, "people", people, "unallocatedCents", unalloc);
     }
+
+    private void normalizeShiftEvents() {
+        shifts.sort(Comparator.comparing((ShiftEvent s) -> s.at)
+                .thenComparing(s -> s.type == ShiftEventType.IN ? 0 : 1));
+        var seen = new HashSet<String>();
+        shifts.removeIf(s -> !seen.add(s.employeeId + "|" + s.at + "|" + s.type));
+    }
+
+    private List<String> shiftWindows(long empId, LocalDate day) {
+        var dayEvents = shifts.stream()
+                .filter(s -> s.employeeId == empId && s.dayKey.equals(day))
+                .sorted(Comparator.comparing(s -> s.at))
+                .toList();
+
+        List<String> out = new ArrayList<>();
+        LocalDateTime open = null;
+        for (var e : dayEvents) {
+            if (e.type == ShiftEventType.IN) {
+                if (open == null) {
+                    open = e.at; 
+                }else {
+                    out.add(fmtTime(open) + " - " + fmtTime(e.at));
+                    open = e.at;
+                }
+            } else {
+                if (open != null) {
+                    out.add(fmtTime(open) + " - " + fmtTime(e.at));
+                    open = null;
+                }
+            }
+        }
+        if (open != null) {
+            out.add(fmtTime(open) + " - ?");
+        }
+        return out;
+    }
+
+    private List<String> validateDay(LocalDate day) {
+        Map<Long, Integer> bal = new HashMap<>();
+        List<String> issues = new ArrayList<>();
+        for (var s : shifts.stream()
+                .filter(x -> x.dayKey.equals(day))
+                .sorted(Comparator.comparing(x -> x.at))
+                .toList()) {
+            int before = bal.getOrDefault(s.employeeId, 0);
+            int after = before + (s.type == ShiftEventType.IN ? 1 : -1);
+            if (after < 0) {
+                issues.add("Stray OUT: emp=" + s.employeeId + " at " + s.at);
+            }
+            bal.put(s.employeeId, Math.max(0, after));
+        }
+        return issues;
+    }
+
+    // 🟢 Add this tiny time formatter at the bottom of the file too:
+    private String fmtTime(LocalDateTime t) {
+        return t.toLocalTime().toString();
+    }
+
 }
